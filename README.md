@@ -1,5 +1,7 @@
 # claude-mods
 
+![Three mascots in costume](docs/banner.webp)
+
 Fun mods for [Claude Code](https://claude.com/claude-code) · 🇫🇷 [Version française](README.fr.md)
 
 ## 🎭 mascotte-du-jour — the mascot of the day
@@ -15,6 +17,9 @@ An animated pixel-art Claude mascot that lives above your prompt. **Every day, C
 - **Reacts to what Claude is doing**: reads a book while Claude reads files, types on a laptop while it edits, watches a terminal during commands, spins a globe during web searches, sends little clones when subagents run, and looks disappointed after repeated errors.
 - **A small celebration in each theme's own style** at the end of turns longer than 2 minutes (the cowboy throws his hat, the ninja vanishes in smoke, the garden bursts into bloom…), with an optional chiptune sound.
 - **Every successful `git commit` gets celebrated**, even when a subagent makes it.
+- **It waves at you when Claude is waiting** (permission, question). The terminal hides the scene then, so the mini mascot shows up above the dialog.
+- **Context gauge**: a little backpack fills up with the context window (green, orange at 60%, red at 80%), with the percentage next to it. From 80% on, the mascot sweats.
+- **Seasons go by** in outdoor scenes: snow, petals, butterflies and fireflies, falling leaves.
 - **Progress line**: `▶ writes code · 6 min · 23 actions`.
 - **The sky follows the time of day**: rising sun, setting sun, then the moon and stars at night.
 - **Special days** with exclusive animations: Halloween, Christmas, New Year, Candlemas, Valentine's Day, April Fools' Day, Music Day, Bastille Day.
@@ -42,7 +47,7 @@ Then restart Claude Code.
 | `/mascot` | Shows today's theme and Claude's sentence |
 | `/mascot <theme>` | Forces a theme for today (`/mascot pirate`) |
 | `/mascot reroll` | Lets Claude pick again |
-| `/mascot sound on` · `sound off` | Plays a little sound at the end of long turns (off by default) |
+| `/mascot sound on` · `sound off` | Plays a little sound at the end of long turns and when Claude is waiting for you (off by default) |
 | `/mascot diag` | Diagnostics: band size, rendering, current animation |
 
 In French, the command is `/mascotte` (`rechoisir`, `son on|off`).

@@ -4,9 +4,11 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Daily } from '../types'
 import { type Activity, activityAnim, activityOf, isCommit, isReaction } from './activities'
 import { Canvas } from './canvas'
+import { FULL_AT, gaugeBar, withBackpack, withSweat } from './gauge'
 import { type Lang, langOf, t, themeText } from './i18n'
+import { portrait } from './portrait'
 import { setMini } from './clawd'
-import { withSky } from './sky'
+import { withSeason, withSky } from './sky'
 import { svgClip } from './svg'
 import { THEMES, themeById } from './themes'
 import { type Anim, type Draw, GROUND, STAGE_H, STAGE_W, type Theme } from './themes/theme'
@@ -68,6 +70,9 @@ const SAD_MS = 5_000
 const COMMIT_MS = 4_000
 const SOUND_KEY = 'sound'
 const PARTY_SOUND = 'sounds/fete.wav'
+const WAIT_SOUND = 'sounds/attente.wav'
+// Sous cette hauteur de terminal, le dialogue garde sa place : une ligne de texte, sans dessin.
+const PORTRAIT_MIN_ROWS = 30
 const WEEKDAYS = {
   fr: ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'],
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
@@ -83,6 +88,9 @@ const clip = atom({ plugin: 'mascotte-du-jour', key: 'clip' } as const, 0)
 const activity = atom({ plugin: 'mascotte-du-jour', key: 'activity' } as const, null)
 const turnStart = atom({ plugin: 'mascotte-du-jour', key: 'turnStart' } as const, null)
 const minute = atom({ plugin: 'mascotte-du-jour', key: 'minute' } as const, 0)
+const isWaiting = atom({ plugin: 'mascotte-du-jour', key: 'isWaiting' } as const, false)
+// Le remplissage de la fenêtre de contexte, de 0 à 100, null tant qu'aucune réponse ne l'a mesuré.
+const context = atom({ plugin: 'mascotte-du-jour', key: 'context' } as const, null)
 
 function dayOf(now: number) {
   const d = new Date(now)
@@ -244,6 +252,33 @@ async function takeLock($: EngineInterface, date: string) {
   return after?.token === token
 }
 
+// N'écrit que si la mesure change : chaque écriture redessine la bande.
+async function setContext($: EngineInterface, percent: number | undefined) {
+  const value = percent ?? null
+  if (value !== (await read($, context))) await update($, context, () => value)
+}
+
+// La mascotte qui fait signe, à poser au-dessus d'un dialogue ; null sans thème connu.
+async function beckon($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0] & { viewport?: { rows: number } }) {
+  const today = (await read($, daily)) ?? (await storedDaily($))
+  if (today === null || e.surface !== 'terminal') return null
+  const theme = themeById(today.theme)
+  const { Box, Text } = $.ui.resolve(e)
+  const art = (e.viewport?.rows ?? PORTRAIT_MIN_ROWS) >= PORTRAIT_MIN_ROWS ? portrait(theme) : []
+  return (
+    <Box flexDirection="column">
+      <Text bold>{t(lang, 'beckon', { emoji: theme.emoji })}</Text>
+      {art.map(runs => (
+        <Text>
+          {runs.map(({ text, ...style }) => (
+            <Text {...style}>{text}</Text>
+          ))}
+        </Text>
+      ))}
+    </Box>
+  )
+}
+
 // Tire une nouvelle animation du thème du jour, jamais la même deux fois d'affilée.
 async function pickAnim($: EngineInterface) {
   const today = await read($, daily)
@@ -348,8 +383,9 @@ export const register: Register = (on, options) => {
   const frames = { sent: 0, refused: 0, lastRefusal: '' }
   let startTick = 0
   const elapsed = () => ((tick - startTick) * FRAME_MS) / 1000
-  // L'heure qu'il est, de 0 à 24, pour le ciel.
+  // L'heure qu'il est, de 0 à 24, pour le ciel, et le mois pour la saison.
   let hour = 12
+  let month = 1
 
   Object.assign(tracking, freshTracking())
 
@@ -419,6 +455,12 @@ export const register: Register = (on, options) => {
       $.ui.log(`mascotte-du-jour : /mascotte indisponible (${String(error)})`)
     }
     await syncDaily($)
+    // La jauge sans attendre la prochaine réponse, au rechargement du mod par exemple.
+    try {
+      await setContext($, (await $.session.usage()).context.percent)
+    } catch {
+      $.ui.log('mascotte-du-jour : contexte pas encore mesuré', { to: 'debug' })
+    }
     $.clock.after(0, () => void ensureToday($))
     // Rester aligné sur les autres sessions : un thème imposé ou rechoisi ailleurs, ou le passage à minuit.
     $.clock.every(SYNC_MS, () => void ensureToday($))
@@ -426,6 +468,7 @@ export const register: Register = (on, options) => {
     const readHour = async () => {
       const d = new Date(await $.clock.now())
       hour = d.getHours() + d.getMinutes() / 60
+      month = d.getMonth() + 1
     }
     await readHour()
     $.clock.every(60_000, () => {
@@ -435,6 +478,22 @@ export const register: Register = (on, options) => {
       })
     })
 
+    return next(e)
+  })
+
+  // Claude attend la personne (permission, question…) : elle le signale, avec un son si demandé.
+  // Un dialogue qu'elle a ouvert elle-même (/config…) ne compte pas.
+  on('session.state', async ($, e, next) => {
+    const isNow = e.status === 'waiting' && e.waitingFor !== 'dialog open'
+    if (isNow !== (await read($, isWaiting))) {
+      await update($, isWaiting, () => isNow)
+      if (isNow && (await $.store.get(SOUND_KEY)) === true) void $.audio.play({ asset: WAIT_SOUND }).catch(() => undefined)
+    }
+    return next(e)
+  })
+
+  on('session.measure', async ($, e, next) => {
+    await setContext($, e.context.percent)
     return next(e)
   })
 
@@ -524,8 +583,9 @@ export const register: Register = (on, options) => {
     if (arg === 'diag') {
       return {
         text: [
-          `Activité : ${tracking.shown ?? 'aucune'} · ${tracking.actions} actions dans ce tour · ciel à ${hour.toFixed(1)} h · son ${(await $.store.get(SOUND_KEY)) === true ? 'activé' : 'coupé'}`,
+          `Activité : ${tracking.shown ?? 'aucune'} · ${tracking.actions} actions dans ce tour · ciel à ${hour.toFixed(1)} h, mois ${month} · son ${(await $.store.get(SOUND_KEY)) === true ? 'activé' : 'coupé'}`,
           `Bande : ${lastBand ?? 'jamais dessinée (le hook AbovePrompt n’a pas été appelé)'}`,
+          `Contexte : ${(await read($, context)) ?? 'pas encore mesuré'} · attend une réponse : ${(await read($, isWaiting)) ? 'oui' : 'non'}`,
           `Images : ${frames.sent} envoyées, ${frames.refused} refusées${frames.lastRefusal ? ` (dernier refus : ${frames.lastRefusal})` : ''}`,
           `Animation en cours : ${playing ? `${playing.id}, ${playing.width} colonnes, taille ${playing.size.name}` : 'aucune'}`,
         ].join('\n'),
@@ -562,6 +622,32 @@ export const register: Register = (on, options) => {
         command: lang === 'en' ? 'mascot' : 'mascotte',
       }),
     }
+  })
+
+  // Pendant une demande de permission ou une question, le terminal masque la bande :
+  // la mascotte vient faire signe au-dessus du dialogue, qui reste celui de Claude Code.
+  on('ui.render', { component: 'Ask' }, async ($, e, next) => {
+    const hello = await beckon($, e)
+    if (hello === null) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {hello}
+        {await next(e)}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
+    const hello = await beckon($, e)
+    if (hello === null) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {hello}
+        {await next(e)}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -601,13 +687,17 @@ export const register: Register = (on, options) => {
     await read($, minute)
     const all = turnAnims(theme, today?.date)
     const idle = specialFor(theme, today?.date) ?? theme.idle
-    const current =
-      doing !== null && (isReaction(doing) || e.props.isWorking)
+    const waits = await read($, isWaiting)
+    const percent = await read($, context)
+    const current = waits
+      ? activityAnim('attente', theme, lang)
+      : doing !== null && (isReaction(doing) || e.props.isWorking)
         ? activityAnim(doing, theme, lang)
         : e.props.isWorking
           ? (all.find(a => a.id === animId) ?? all[0]!)
           : idle
-    const draw = withSky(current.draw, theme, hour)
+    const scene = withSky(withSeason(current.draw, theme, month, hour), theme, hour)
+    const draw = withSweat(withBackpack(scene, percent), percent)
     const phrase = choosing ? t(lang, 'choosing') : (today?.phrase ?? '')
     const themeName = themeText(lang, theme.name)
     const animName = themeText(lang, current.name)
@@ -615,10 +705,16 @@ export const register: Register = (on, options) => {
     const start = await read($, turnStart)
     const minutes = start === null ? 0 : Math.floor(((await $.clock.now()) - start) / 60_000)
     const progress = [
-      `${e.props.isWorking ? '▶' : '⏸'} ${animName}`,
+      `${waits ? '✋' : e.props.isWorking ? '▶' : '⏸'} ${animName}`,
       ...(e.props.isWorking && minutes > 0 ? [t(lang, 'minutes', { n: minutes })] : []),
       ...(e.props.isWorking && tracking.actions > 0 ? [t(lang, tracking.actions > 1 ? 'actionsPlural' : 'actions', { n: tracking.actions })] : []),
     ].join(' · ')
+    const { Text: Line } = $.ui.resolve(e)
+    const gauge = percent !== null && (
+      <Line color={percent >= FULL_AT ? 'error' : percent >= 60 ? 'warning' : 'success'} wrap="truncate">
+        {t(lang, 'contexte', { bar: gaugeBar(percent), n: percent })}
+      </Line>
+    )
 
     if (e.surface !== 'terminal') {
       await read($, clip)
@@ -648,6 +744,7 @@ export const register: Register = (on, options) => {
                 </Text>
               )}
               <Text dimColor wrap="wrap">{progress}</Text>
+              {gauge}
             </Box>
           </Box>
           {below}
@@ -683,6 +780,7 @@ export const register: Register = (on, options) => {
                 </Text>
               )}
               <Text dimColor wrap="wrap">{progress}</Text>
+              {gauge}
             </Box>
           )}
         </Box>

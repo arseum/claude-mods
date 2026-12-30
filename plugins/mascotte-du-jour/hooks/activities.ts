@@ -1,16 +1,17 @@
 // Les activités communes à tous les thèmes : ce que fait le personnage pendant
 // que Claude lit, écrit, lance une commande, cherche sur le web ou envoie des
-// renforts, et ses réactions (une erreur, un commit réussi, la fin d'un long tour). Chaque thème
+// renforts, l'attente d'une réponse, et ses réactions (une erreur, un commit réussi, la fin d'un long
+// tour). Chaque thème
 // y met son costume et son décor ; les accessoires restent près du sol pour
 // rester visibles en mini.
 
 import { type Canvas, mix, noise } from './canvas'
-import { blink, crown, hand, type Pose } from './clawd'
+import { blink, crown, hand, headTop, type Pose } from './clawd'
 import { BASE_Y, centerX, falling, hop, sparkles, sprite, walkLegs } from './themes/common'
 import { type Lang, t } from './i18n'
 import { type Anim, GROUND, type Theme } from './themes/theme'
 
-export type Activity = 'lire' | 'ecrire' | 'commande' | 'web' | 'agent' | 'echec' | 'commit' | 'fete' | 'triste'
+export type Activity = 'lire' | 'ecrire' | 'commande' | 'web' | 'agent' | 'echec' | 'commit' | 'fete' | 'triste' | 'attente'
 
 // Les réactions passent avant tout le reste, même quand Claude ne travaille plus.
 export const isReaction = (a: Activity) => a === 'commit' || a === 'fete' || a === 'triste'
@@ -181,6 +182,22 @@ const commit = (c: Canvas, t: number, theme: Theme) => {
   }
 }
 
+// Claude attend une permission ou une réponse : un grand signe de la main et une
+// bulle « ? » qui rebondit.
+const waiting = (c: Canvas, t: number, theme: Theme) => {
+  const x = leftX(c)
+  const wave = Math.round(Math.sin(t * 9) * 25)
+  const pose: Pose = { x, y: BASE_Y, arms: [-70, 55 + wave], eyes: blink(t, 'wide') }
+  theme.dress(c, pose, t)
+  const bx = x + 23
+  // Calée sur la tête, pour rester entière en mini.
+  const by = Math.max(0, headTop(pose) - 4) + Math.round(hop((t * 1.2) % 1))
+  c.rect(bx + 1, by, 7, 9, PAPER)
+  c.rect(bx, by + 1, 9, 7, PAPER)
+  c.rect(bx, by + 9, 2, 1, PAPER)
+  sprite(c, bx + 2, by + 1, ['.ooo.', 'o...o', '...o.', '..o..', '.....', '..o..'], { o: 0xd97706 })
+}
+
 // Des confettis, des sauts de joie et des étincelles.
 const party = (c: Canvas, t: number, theme: Theme) => {
   falling(c, t, { count: 30, speed: 7, color: CONFETTI[0]!, sway: 1, colors: CONFETTI })
@@ -204,6 +221,7 @@ const DRAWS: Readonly<Record<Activity, (c: Canvas, t: number, theme: Theme) => v
   commit,
   fete: party,
   triste: oops,
+  attente: waiting,
 }
 
 // L'activité jouée dans le costume et le décor du thème, nommée dans la langue demandée.

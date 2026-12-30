@@ -143,7 +143,30 @@ export const hand = (pose: Pose, side: -1 | 1) => {
 // L'échelle courante du personnage (1, ou 0.75 en mini) pour dimensionner les accessoires.
 export const figureScale = () => size.scale
 
+// L'instant où dessiner les gouttes de sueur, null quand tout va bien.
+let sweatAt: number | null = null
+
+// Fait suer le personnage dans tous les dessins suivants (ou l'arrête avec null).
+export const setSweat = (at: number | null) => {
+  sweatAt = at
+}
+
 export const drawClawd = (c: Canvas, pose: Pose) => {
+  drawFigure(c, pose)
+  if (sweatAt !== null) drawSweat(c, pose, sweatAt)
+}
+
+// Une goutte de chaque côté du front, qui perle et glisse.
+const drawSweat = (c: Canvas, pose: Pose, t: number) => {
+  const { x, y, w } = layout(pose)
+  for (const [i, dx] of [x - 2, x + w + 1].entries()) {
+    const fall = ((t * 0.9 + i * 0.5) % 1) * 4
+    c.set(dx, y + fall - 1, 0x7dd3fc)
+    c.set(dx, y + fall, 0x38bdf8)
+  }
+}
+
+const drawFigure = (c: Canvas, pose: Pose) => {
   if (c.res > 1 && size === FULL) return drawClawdHD(c, pose)
   const { x, y, w, h, shiftAt, armPoints } = layout(pose)
 

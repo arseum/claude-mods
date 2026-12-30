@@ -217,8 +217,8 @@ const MESSAGES = {
   },
   commandHint: { fr: '[thème|rechoisir|son on|son off|diag]', en: '[theme|reroll|sound on|sound off|diag]' },
   unknownTheme: { fr: 'Thème inconnu. Disponibles : {names}, « rechoisir », ou « son on|off ».', en: 'Unknown theme. Available: {names}, “reroll”, or “sound on|off”.' },
-  soundOn: { fr: '🔔 Un petit son à la fin des longs tours.', en: '🔔 A little sound at the end of long turns.' },
-  soundOff: { fr: '🔕 Plus de son à la fin des longs tours.', en: '🔕 No more sound at the end of long turns.' },
+  soundOn: { fr: '🔔 Un petit son à la fin des longs tours, et quand Claude t’attend.', en: '🔔 A little sound at the end of long turns, and when Claude is waiting for you.' },
+  soundOff: { fr: '🔕 Plus de son.', en: '🔕 No more sound.' },
   chosenBy: { fr: 'choisi par Claude', en: 'picked by Claude' },
   notChosenBy: { fr: 'pas choisi par Claude', en: 'not picked by Claude' },
   status: {
@@ -239,6 +239,9 @@ const MESSAGES = {
   commit: { fr: 'commit réussi !', en: 'commit landed!' },
   fete: { fr: 'Terminé !', en: 'Done!' },
   triste: { fr: 'le tour a échoué…', en: 'the turn failed…' },
+  attente: { fr: 't’attend !', en: 'is waiting for you!' },
+  beckon: { fr: '✋ {emoji} Claude t’attend !', en: '✋ {emoji} Claude is waiting for you!' },
+  contexte: { fr: '{bar} contexte {n} %', en: '{bar} context {n}%' },
 } as const
 
 export type MessageKey = keyof typeof MESSAGES

@@ -4,6 +4,7 @@
 // Sans teinte sur le reste, pour ne pas jurer avec le fond du terminal.
 
 import { type Canvas, mix, noise } from './canvas'
+import { falling } from './themes/common'
 import type { Draw, Theme } from './themes/theme'
 
 const SUNRISE = 6
@@ -63,6 +64,39 @@ export const withSky = (draw: Draw, theme: Theme, hour: number): Draw => {
       const k = (hour - SUNRISE) / (SUNSET - SUNRISE)
       sun(c, 4 + k * (c.w - 8), 6 - Math.sin(k * Math.PI) * 3, hour, t)
     } else night(c, c.w - 7, 3, t)
+    draw(c, t)
+  }
+}
+
+const SNOW = 0xe2e8f0
+const PETALS = [0xfbcfe8, 0xf9a8d4, 0xffffff]
+const LEAVES = [0xd97706, 0xdc2626, 0xa16207]
+const WINGS = [0xfde047, 0x67e8f9, 0xf472b6]
+
+// L'été : des papillons le jour, des lucioles le soir.
+const summer = (c: Canvas, t: number, hour: number) => {
+  const isDay = hour >= SUNRISE && hour < SUNSET
+  for (let i = 0; i < Math.round(c.w / 16); i++) {
+    const x = noise(i * 5.1 + 2) * c.w + Math.sin(t * 0.7 + i * 2) * 6
+    const y = 4 + noise(i * 3.7) * 6 + Math.sin(t * 1.9 + i) * 2
+    if (isDay) {
+      const spread = Math.floor(t * 6 + i) % 2 === 0 ? 1 : 0
+      c.dot(x - spread, y, WINGS[i % WINGS.length]!)
+      c.dot(x + spread, y, WINGS[i % WINGS.length]!)
+    } else if (Math.sin(t * 3 + i * 1.7) > -0.2) c.dot(x, y + 3, 0xfef08a)
+  }
+}
+
+// La saison, derrière les scènes en extérieur (`month` de 1 à 12) : neige, pétales,
+// papillons ou lucioles, feuilles mortes. Le thème Hiver a déjà sa neige.
+export const withSeason = (draw: Draw, theme: Theme, month: number, hour: number): Draw => {
+  if (theme.sky !== 'open' || theme.id === 'hiver') return draw
+  return (c, t) => {
+    const count = Math.round(c.w / 4)
+    if (month === 12 || month <= 2) falling(c, t, { count, speed: 2.5, color: SNOW, sway: 1 })
+    else if (month <= 5) falling(c, t, { count, speed: 1.8, color: PETALS[0]!, colors: PETALS, sway: 2 })
+    else if (month <= 8) summer(c, t, hour)
+    else falling(c, t, { count, speed: 2.2, color: LEAVES[0]!, colors: LEAVES, sway: 2 })
     draw(c, t)
   }
 }
